@@ -46,6 +46,17 @@ jobs:
           sudo apt-get install -y unzip
           mkdir -p source
           unzip -q CarFloatYouTube-Android.zip -d source
+          # Escape regex metacharacters correctly inside the Kotlin string literal.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/app/src/main/java/com/carfloat/youtube/FloatingPlayerService.kt")
+          lines = p.read_text().splitlines()
+          if len(lines) < 233:
+              raise SystemExit("FloatingPlayerService.kt is shorter than expected")
+          lines[232] = lines[232].replace(r"\\.", r"\\\\.").replace(r"\\?", r"\\\\?")
+          p.write_text("\\n".join(lines) + "\\n")
+          print("Patched Kotlin regex escapes on line 233")
+          PY
           echo "Extracted project files:"
           find source -maxdepth 5 -type f | sort | head -200
           BUILD_DIR="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
