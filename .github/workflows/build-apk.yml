@@ -5,30 +5,54 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.5'
+          gradle-version: '8.9'
+
+      - name: Extract Android project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          mkdir -p source
+          unzip -q CarFloatYouTube-Android.zip -d source
+          echo "Extracted project files:"
+          find source -maxdepth 5 -type f | sort | head -200
+          BUILD_DIR="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
+          if [ -z "$BUILD_DIR" ]; then
+            echo "::error::The ZIP does not contain settings.gradle or settings.gradle.kts"
+            exit 1
+          fi
+          echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
 
       - name: Build Universal Debug APK
-        run: gradle assembleDebug --stacktrace
+        run: |
+          cd "$BUILD_DIR"
+          gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CarFloatYouTube-Universal-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: source/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
